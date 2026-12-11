@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>X Viral Post Analyzer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background: #000000; color: #e7e9ea; }
+    .score-ring { transition: stroke-dashoffset 0.6s ease; }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- Header -->
+  <header class="border-b border-gray-800 px-6 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="text-2xl font-bold">𝕏</div>
+      <div>
+        <h1 class="text-xl font-semibold">Viral Post Analyzer</h1>
+        <p class="text-sm text-gray-500">Analyze any post on X (Twitter)</p>
+      </div>
+    </div>
+    <button onclick="resetForm()" class="text-sm border border-gray-700 px-4 py-2 rounded-full hover:bg-gray-900">New Analysis</button>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-6 grid lg:grid-cols-2 gap-8">
+
+    <!-- Left: Input -->
+    <div class="bg-[#16181C] rounded-2xl p-6 border border-gray-800">
+      <label class="block text-sm font-medium mb-2">Paste your post</label>
+      <textarea id="postText" rows="10"
+        class="w-full bg-black border border-gray-700 rounded-xl p-4 text-sm focus:outline-none focus:border-blue-500 resize-none"
+        placeholder="Paste your post here..."></textarea>
+
+      <div class="mt-5 grid grid-cols-2 gap-4">
+        <div>
+          <label class="text-sm text-gray-400">Followers Count</label>
+          <input type="number" id="followers" value="5000" min="0"
+            class="mt-1 w-full bg-black border border-gray-700 rounded-lg px-3 py-2 text-sm">
+        </div>
+      </div>
+
+      <div class="mt-4 flex flex-wrap gap-4 text-sm">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" id="hasMedia" class="accent-blue-500"> Media
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" id="isVerified" class="accent-blue-500"> Verified
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" id="hasLink" class="accent-blue-500"> Has Link
+        </label>
+      </div>
+
+      <button onclick="analyze()"
+        class="mt-6 w-full bg-[#1D9BF0] hover:bg-blue-600 text-white font-semibold py-3 rounded-xl transition">
+        Analyze →
+      </button>
+    </div>
+
+    <!-- Right: Results -->
+    <div id="results" class="bg-[#16181C] rounded-2xl p-6 border border-gray-800 hidden">
+      <div class="flex flex-col items-center">
+        <!-- Circular Score -->
+        <div class="relative w-40 h-40">
+          <svg class="w-full h-full" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="40" stroke="#2F3336" stroke-width="8" fill="none"/>
+            <circle id="scoreCircle" cx="50" cy="50" r="40" stroke="#00BA7C" stroke-width="8" fill="none"
+              stroke-dasharray="251.2" stroke-dashoffset="251.2" class="score-ring" transform="rotate(-90 50 50)"/>
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center">
+            <span id="scoreText" class="text-4xl font-bold">0</span>
+            <span class="text-xs text-gray-400">/100</span>
+          </div>
+        </div>
+
+        <div id="levelText" class="mt-4 text-xl font-semibold text-green-400">High Potential</div>
+        <p id="chanceText" class="text-sm text-gray-400 mt-1">Strong viral potential</p>
+      </div>
+
+      <div class="mt-8">
+        <h3 class="font-semibold mb-3">Feedback</h3>
+        <div id="feedbackList" class="space-y-3 text-sm"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    function analyze() {
+      const text = document.getElementById('postText').value.trim();
+      if (!text) return alert("Please paste a post first!");
+
+      const followers = parseInt(document.getElementById('followers').value) || 5000;
+      const hasMedia = document.getElementById('hasMedia').checked;
+      const isVerified = document.getElementById('isVerified').checked;
+      const hasLink = document.getElementById('hasLink').checked;
+
+      const result = analyzePost(text, followers, hasMedia, isVerified, hasLink);
+
+      // Update UI
+      document.getElementById('results').classList.remove('hidden');
+      document.getElementById('scoreText').textContent = result.score;
+      document.getElementById('levelText').textContent = result.level;
+      document.getElementById('levelText').className = `mt-4 text-xl font-semibold ${result.color}`;
+      document.getElementById('chanceText').textContent = result.chance;
+
+      // Circular progress
+      const circle = document.getElementById('scoreCircle');
+      const offset = 251.2 - (251.2 * result.score / 100);
+      circle.style.strokeDashoffset = offset;
+      circle.setAttribute('stroke', result.score >= 65 ? '#00BA7C' : result.score >= 50 ? '#FFD400' : '#F4212E');
+
+      // Feedback
+      const list = document.getElementById('feedbackList');
+      list.innerHTML = result.feedback.map(f => `
+        <div class="flex items-start gap-3">
+          <span class="mt-0.5">${f.startsWith('✅') ? '✅' : f.startsWith('❌') ? '❌' : '⚠️'}</span>
+          <span>${f.slice(2)}</span>
+        </div>
+      `).join('');
+    }
+
+    function analyzePost(text, followers = 5000, hasMedia = false, isVerified = false, hasLink = false) {
+      let score = 50;
+      const feedback = [];
+
+      const chars = text.length;
+      const lines = text.split('\n').filter(l => l.trim()).length;
+      const firstLine = text.split('\n')[0].trim();
+
+      if (chars >= 100 && chars <= 600) { score += 10; feedback.push("✅ Good length (best performing range)"); }
+      else if (chars > 600) { score += 5; feedback.push("⚠️ Long post – first 2 lines must be very strong"); }
+      else { score -= 5; feedback.push("⚠️ Short post – add more value"); }
+
+      if (lines >= 3) { score += 8; feedback.push("✅ Good formatting with line breaks"); }
+
+      const hasNumber = /\d/.test(firstLine);
+      const isQuestion = firstLine.endsWith('?');
+
+      if (hasNumber) { score += 12; feedback.push("✅ Strong hook (starts with number/specific claim)"); }
+      else if (firstLine.length > 25 && !isQuestion) { score += 6; feedback.push("✅ Decent first line"); }
+      if (isQuestion) { score -= 8; feedback.push("❌ Question in first line (weaker performance)"); }
+
+      const numbers = (text.match(/\d+/g) || []).length;
+      if (numbers >= 2) { score += 8; feedback.push("✅ Contains multiple numbers (highly shareable)"); }
+
+      if (/list|tips|steps|ways|reasons|how to|framework|\d+\./i.test(text)) {
+        score += 7; feedback.push("✅ List/How-to format (encourages replies + bookmarks)");
+      }
+
+      if (hasLink || /http|t\.co|www\./i.test(text)) {
+        score -= 12; feedback.push("❌ Link in main post (reduces reach – put in reply)");
+      }
+
+      if (hasMedia) { score += 10; feedback.push("✅ Has media (boosts dwell time)"); }
+      if (isVerified) { score += 8; feedback.push("✅ Verified account (algorithm boost)"); }
+
+      if (followers < 10000) { score += 6; feedback.push("✅ Small account – high engagement can push to For You"); }
+      else if (followers > 100000) { score -= 4; feedback.push("ℹ️ Large account – needs stronger signals"); }
+
+      score = Math.max(0, Math.min(100, score));
+
+      let level, chance, color;
+      if (score >= 80) { level = "High Potential"; chance = "20–40% relative viral chance"; color = "text-green-400"; }
+      else if (score >= 65) { level = "Good Potential"; chance = "10–20% chance"; color = "text-green-400"; }
+      else if (score >= 50) { level = "Average"; chance = "5–10% chance"; color = "text-yellow-400"; }
+      else { level = "Low Potential"; chance = "Low chance (<5%)"; color = "text-red-400"; }
+
+      return { score, level, chance, feedback, color };
+    }
+
+    function resetForm() {
+      document.getElementById('postText').value = '';
+      document.getElementById('results').classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
